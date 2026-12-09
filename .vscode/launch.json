@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "CampusFind — Original Design",
+      "request": "launch",
+      "mainClass": "campusfind.CampusFindDesktop",
+      "projectName": "CampusFind",
+      "cwd": "${workspaceFolder}",
+      "classPaths": ["${workspaceFolder}/build/desktop", "${workspaceFolder}/lib/*"],
+      "preLaunchTask": "Prepare CampusFind"
+    }
+  ]
+}
