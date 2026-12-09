@@ -37,7 +37,7 @@ public final class CampusFindDesktop extends JPanel {
     private List<Report> saved;
     private ReportIndex reportIndex;
     private boolean student;
-    private Page page = Page.HOME;
+    private Page page = Page.SIGN_IN;
     private String query = "";
     private String status = "all";
     private String category = "All items";
@@ -81,7 +81,7 @@ public final class CampusFindDesktop extends JPanel {
     }
 
     private void go(Page destination) {
-        if ((destination == Page.MINE || destination == Page.ALERTS) && currentUser == null) {
+        if (destination != Page.SIGN_IN && currentUser == null) {
             page = Page.SIGN_IN;
         } else {
             page = destination;
