@@ -26,15 +26,18 @@ public final class CampusFindDesktop extends JPanel {
     private static final Color BORDER = new Color(234, 223, 225);
     private static final Color BLUSH = new Color(253, 239, 237);
     private static final Color GREEN = new Color(32, 118, 87);
-    private static final String DESKTOP_OWNER = "desktop-demo";
+    private String currentUser;
+    private String currentRole;
+    private long lastSearchMicros;
+    private static final String DESKTOP_OWNER = "deprecated";
     private static final String LOGO_PATH = "assets/campusfind-logo.png";
-    private final ReportStore store;
+    private final LocalDatabase store;
     private final BufferedImage brandLogo;
     private final Map<String, BufferedImage> images = new HashMap<>();
     private List<Report> saved;
     private ReportIndex reportIndex;
     private boolean student;
-    private Page page = Page.HOME;
+    private Page page = Page.SIGN_IN;
     private String query = "";
     private String status = "all";
     private String category = "All items";
@@ -49,7 +52,7 @@ public final class CampusFindDesktop extends JPanel {
     }
 
     CampusFindDesktop(Path directory) throws IOException {
-        store = new ReportStore(directory);
+        store = new LocalDatabase(directory);
         saved = store.all();
         reportIndex = new ReportIndex(saved);
         brandLogo = Files.isRegularFile(Path.of(LOGO_PATH)) ? image(LOGO_PATH) : null;
@@ -78,7 +81,11 @@ public final class CampusFindDesktop extends JPanel {
     }
 
     private void go(Page destination) {
-        page = destination;
+        if (destination != Page.SIGN_IN && currentUser == null) {
+            page = Page.SIGN_IN;
+        } else {
+            page = destination;
+        }
         render();
     }
 
@@ -138,11 +145,14 @@ public final class CampusFindDesktop extends JPanel {
         handoff.add(button("View locations", Glyph.ARROW, false, () -> go(Page.SAFETY)));
         bottom.add(handoff);
         bottom.add(Box.createVerticalStrut(8));
-        bottom.add(button(student ? "Log out" : "Student sign in", Glyph.PERSON, false, () -> {
-            if (student) {
+        bottom.add(button(currentUser == null ? "Sign in" : "Log out", Glyph.PERSON, false, () -> {
+            if (currentUser != null) {
+                currentUser = null;
+                currentRole = null;
                 student = false;
                 draft = null;
-                go(Page.HOME);
+                selected = null;
+                go(Page.SIGN_IN);
             } else go(Page.SIGN_IN);
         }));
         sidebar.add(bottom, BorderLayout.SOUTH);
@@ -224,15 +234,7 @@ public final class CampusFindDesktop extends JPanel {
                                 button("Browse items", false, () -> go(Page.BOARD))));
             }
             case SAFETY -> safety(content);
-            case SIGN_IN -> {
-                intro(content, "UNIVERSITY OF MINDANAO · MATINA", "Student sign in",
-                        "Open the Student workspace to manage reports and alerts.");
-                message(content, "Student workspace", "Explore CampusFind using the demo student profile.",
-                        actions(button("Open Student demo", true, () -> {
-                            student = true;
-                            go(Page.HOME);
-                        }), button("Back to overview", false, () -> go(Page.HOME))));
-            }
+            case SIGN_IN -> signIn(content);
         }
         JScrollPane body = scroll(content);
         if (page == Page.BOARD || (page == Page.HOME && !student)) {
@@ -247,6 +249,79 @@ public final class CampusFindDesktop extends JPanel {
         go(Page.BOARD);
     }
 
+    private void signIn(JPanel content) {
+        intro(content, "UNIVERSITY OF MINDANAO · MATINA", "Sign in",
+                "Use your local CampusFind student or office account.");
+        JPanel form = card();
+        JTextField email = field("");
+        JPasswordField password = new JPasswordField(18);
+        password.setFont(font(13, false));
+        password.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER), new EmptyBorder(6, 9, 6, 9)));
+        fieldRow(form, "Email", email);
+        fieldRow(form, "Password", password);
+        JLabel error = label(" ", 12, RED, true);
+        form.add(error);
+        form.add(actions(button("Sign in", true, () -> {
+            char[] secret = password.getPassword();
+            try {
+                String role = store.authenticate(email.getText(), secret);
+                if (role == null) {
+                    error.setText("Invalid email or password.");
+                    return;
+                }
+                currentUser = email.getText().strip().toLowerCase(java.util.Locale.ROOT);
+                currentRole = role;
+                student = "student".equals(role);
+                go(Page.HOME);
+            } catch (IOException problem) {
+                error.setText(problem.getMessage());
+            } finally {
+                java.util.Arrays.fill(secret, '\0');
+            }
+        }), button("Register student", false, () -> registerDialog(false)),
+                button("First office setup", false, () -> registerDialog(true))));
+        content.add(form);
+        content.add(copy("Accounts are stored on this computer; this is not university single sign-on.",
+                475, MUTED));
+    }
+
+    private void registerDialog(boolean office) {
+        try {
+            if (office && store.hasOffice()) {
+                JOptionPane.showMessageDialog(this, "The local office account has already been created.",
+                        "CampusFind", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+        } catch (IOException failure) {
+            JOptionPane.showMessageDialog(this, failure.getMessage(), "CampusFind", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        JTextField email = new JTextField(26);
+        JPasswordField password = new JPasswordField(26);
+        JPanel fields = new JPanel(new GridLayout(0, 1, 6, 6));
+        fields.add(new JLabel("Email address"));
+        fields.add(email);
+        fields.add(new JLabel("Password (10+ characters)"));
+        fields.add(password);
+        if (office) fields.add(new JLabel("First-time local office setup only. Use on a trusted computer."));
+        int result = JOptionPane.showConfirmDialog(this, fields,
+                office ? "Create first local office account" : "Register student account",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) return;
+        char[] secret = password.getPassword();
+        try {
+            store.register(email.getText(), secret, office ? "office" : "student");
+            JOptionPane.showMessageDialog(this, "Account created. Sign in using your email and password.",
+                    "CampusFind", JOptionPane.INFORMATION_MESSAGE);
+            go(Page.SIGN_IN);
+        } catch (IllegalArgumentException | IOException failure) {
+            JOptionPane.showMessageDialog(this, failure.getMessage(), "CampusFind", JOptionPane.ERROR_MESSAGE);
+        } finally {
+            java.util.Arrays.fill(secret, '\0');
+        }
+    }
+
     private JPanel hero() {
         JPanel hero = new Surface(null, 20, true);
         hero.setLayout(new BorderLayout(4, 0));
@@ -254,7 +329,7 @@ public final class CampusFindDesktop extends JPanel {
         JPanel copy = column();
         copy.add(label(student ? "STUDENT WORKSPACE" : "COMMUNITY POWERED", 11, Color.WHITE, true));
         copy.add(Box.createVerticalStrut(11));
-        copy.add(label(student ? "Welcome, LYLE" : "Lost something?", 35, Color.WHITE, true));
+        copy.add(label(student ? "Welcome to CampusFind" : "Lost something?", 30, Color.WHITE, true));
         copy.add(label(student ? "Find and return items." : "Your campus is looking.", 31, Color.WHITE, true));
         copy.add(Box.createVerticalStrut(10));
         copy.add(copy(student ? "Report, claim, and recover campus items through the Lost & Found Office."
@@ -352,7 +427,11 @@ public final class CampusFindDesktop extends JPanel {
         if (!query.isBlank()) content.add(actions(label("Results for “" + query + "”", 12, MUTED, false),
                 button("Clear search", false, () -> search(""))));
         content.add(Box.createVerticalStrut(10));
+        long started = System.nanoTime();
         List<Report> visible = reportIndex.search(query, status, category);
+        lastSearchMicros = (System.nanoTime() - started) / 1000;
+        content.add(label("Linear search: " + lastSearchMicros + " µs · O(n); ID/category lookup: O(1) average",
+                10, MUTED, false));
         if (visible.isEmpty()) content.add(label("No items match your search.", 14, MUTED, true));
         else content.add(itemGrid(visible));
     }
@@ -393,6 +472,10 @@ public final class CampusFindDesktop extends JPanel {
     }
 
     private void start(String type) {
+        if (currentUser == null) {
+            go(Page.SIGN_IN);
+            return;
+        }
         draft = null;
         reportType = type;
         go(Page.REPORT);
@@ -463,7 +546,7 @@ public final class CampusFindDesktop extends JPanel {
     private void submit() {
         try {
             var updated = new ArrayList<>(saved);
-            updated.addFirst(store.save(draft, DESKTOP_OWNER));
+            updated.addFirst(store.save(draft, currentUser));
             saved = List.copyOf(updated);
             reportIndex = new ReportIndex(saved);
             draft = null;
@@ -558,7 +641,7 @@ public final class CampusFindDesktop extends JPanel {
             JButton alerts = button("", Glyph.BELL, false, () -> go(Page.ALERTS));
             alerts.getAccessibleContext().setAccessibleName("Alerts");
             alerts.setToolTipText("Alerts");
-            content.add(actions(alerts, button("Student sign in", false, () -> go(Page.SIGN_IN))));
+            content.add(actions(alerts, button(currentUser == null ? "Sign in" : currentUser, false, () -> go(Page.SIGN_IN))));
             content.add(Box.createVerticalStrut(18));
         }
         content.add(label(student ? "STUDENT WORKSPACE" : "LIVE OVERVIEW", 10, RED, true));
@@ -572,7 +655,7 @@ public final class CampusFindDesktop extends JPanel {
             stats.add(stat(0, "Active handoffs", PAPER));
         } else {
             stats.add(stat(all().size(), "Active reports", BLUSH));
-            stats.add(stat(1, "Items returned", new Color(238, 245, 242)));
+            stats.add(stat(0, "Items returned", new Color(238, 245, 242)));
         }
         content.add(stats);
         content.add(Box.createVerticalStrut(16));
@@ -614,7 +697,8 @@ public final class CampusFindDesktop extends JPanel {
     }
 
     private List<Report> own() {
-        return saved.stream().filter(report -> report.owner().equals(DESKTOP_OWNER)).toList();
+        return currentUser == null ? List.of() :
+                saved.stream().filter(report -> report.owner().equals(currentUser)).toList();
     }
 
     private List<Report> all() {

@@ -12,33 +12,58 @@ The project began with the [CCE105 Part 1 proposal](https://docs.google.com/docu
 | Zen Afi Inarsao | UI/UX design and documentation |
 | Heinz Colman | Coding |
 
-## Run in VS Code
+## Original design preserved
 
-1. Install the **Java 21 JDK** or newer, then clone or download and extract this repository.
-2. Open the project folder in VS Code and choose **Terminal → New Terminal**. On Windows, run:
+The application uses the **original CampusFind Java Swing interface** from the main branch,
+including the logo, original item images, wine-red gradient, left sidebar,
+central search and reporting area, right activity panel, rounded cards, and original
+student/office page layouts. The `assets/` and `screenshots/` directories are
+unchanged. The first screen is now authentication rather than the demo page.
 
-   ```powershell
-   .\run-desktop.bat
-   ```
+## Easy launch on Windows (JDK 21)
 
-3. CampusFind opens in its own window. To enter the Student workspace, select **Student sign in**, then **Open Student demo**.
+1. Select **Code → Download ZIP** on this branch, then extract the archive.
+2. Double-click `run-desktop.bat` in the extracted project folder.
+3. At first launch, the launcher downloads the official SQLite JDBC driver and
+   SLF4J libraries from Maven Central into the `lib/` folder. Internet access is
+   required the first time (or copy those JARs to `lib/` beforehand).
+4. Create a student account or select **First office setup** to create the first
+   local office account. Then sign in.
 
-The Windows launcher compiles and starts CampusFind using the JDK. You can also compile and start it directly from the project folder on Windows, macOS, or Linux:
+For VS Code, install **Extension Pack for Java**, open the folder containing
+`run-desktop.bat`, and select **Run and Debug → CampusFind — Original Design → F5**.
+The pre-launch task prepares the SQLite driver and compiles the source. If the
+workspace presents any import/setup prompt, accept it. Running the batch file
+is the most reliable option on Windows.
 
-```sh
-javac -encoding UTF-8 -d build/desktop src/main/java/campusfind/CampusFind.java src/main/java/campusfind/CampusFindDesktop.java
-java -cp build/desktop campusfind.CampusFindDesktop
-```
+## Authentication and persistence
+
+- Local SQLite file: `data/campusfind.sqlite`.
+- Student registration and local student sign-in; office sign-in after a
+  first-time local office setup.
+- Passwords are stored using salted PBKDF2-HMAC-SHA256 hashes, not plaintext.
+- Saved reports are associated with the signed-in email, stored in SQLite,
+  and loaded after a restart.
+- **These are local accounts only.** Email ownership is not verified. Accounts
+  are not authenticated against University of Mindanao systems. The very first
+  user with access to the local installation can initialize the office account.
+  That first-run provisioning option is appropriate for a class demonstration
+  on a trusted computer, **not** for a deployed university staff system.
+- This is a single-computer prototype; no synchronized online database or
+  institutional account management is provided.
 
 ## Current functionality
 
-- Office overview and a Student workspace with its own navigation.
-- Campus board with search, status and category filters, and report details.
-- Lost and found report forms with validation, a preview, and local submission.
-- My Reports, alerts, and safety pages with example handoff locations.
-- Possible matches on report details when an opposite-type report shares the category and meaningful item words.
-
-Student sign-in uses a local demo profile. Submitted reports persist in the project’s `data/` directory and appear on the campus board and in My Reports. Handoff locations and campus listings are illustrative. Account authentication, live alerts, and claims processing are outside this milestone.
+- Original office overview, original student workspace and navigation.
+- Campus board with search, status and category filters, item details,
+  and DSA-driven matching suggestions.
+- Lost and found report forms with validation, preview, and SQLite submission.
+- Student-specific reports and original alerts/safety screens. Live alerts
+  and staffed claims processing remain mock/incomplete interfaces.
+- Small measured search-time label in microseconds, alongside its
+  stated algorithmic complexity. Times vary with hardware and data size.
+- Original stock/sample item records are disabled in this branch, so a new
+  database starts empty until reports are submitted.
 
 ## Data structures and algorithms
 
@@ -50,7 +75,7 @@ Student sign-in uses a local demo profile. Submitted reports persist in the proj
 | Merge sort | Orders saved reports by creation time and possible matches by relevance score. Sorting takes O(n log n) time and O(n) auxiliary space for n entries. |
 | Rule-based suggestions | Finds lost and found reports in the same category with shared words in the names or descriptions. Shared location words improve the score. The three highest-scoring results appear in item details. |
 
-The proposal’s LinkedList and binary search tree describe the earlier system the team analyzed.
+The proposal’s LinkedList and binary search tree describe the earlier system the team analyzed. The running prototype uses ArrayList, HashMap, linear search, merge sort, and rule-based matching. Automated smoke tests are configured under GitHub Actions.
 
 ## Screenshots
 
@@ -77,8 +102,8 @@ The [screenshots folder](screenshots/) contains labeled screenshots of the Java 
 ## Source layout
 
 - `src/main/java/campusfind/CampusFindDesktop.java` implements the Swing interface and starts the app.
-- `src/main/java/campusfind/CampusFind.java` implements validation, filtering, sample data, and local report storage.
-- `run-desktop.bat` compiles and launches the app on Windows.
+- `src/main/java/campusfind/CampusFind.java` implements validation and filtering, plus ArrayList/HashMap indexing, merge sort, and rule-based matching.
+- `src/main/java/campusfind/LocalDatabase.java` implements local SQLite accounts and report storage.\n- `run-desktop.bat` prepares dependencies, compiles, and launches the app on Windows.
 - `assets/` contains the six bundled item photos and the CampusFind logo.
 
 The bundled logo at `assets/campusfind-logo.png` appears in the sidebar and as the window icon.

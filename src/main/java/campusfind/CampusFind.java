@@ -36,9 +36,7 @@ public final class CampusFind {
         private final Map<String, List<Report>> byCategory = new HashMap<>();
 
         ReportIndex(List<Report> saved) {
-            reports = new ArrayList<>(saved.size() + SAMPLES.size());
-            reports.addAll(saved);
-            reports.addAll(SAMPLES);
+            reports = new ArrayList<>(saved);
             for (Report report : reports) {
                 byId.put(report.id(), report);
                 byCategory.computeIfAbsent(report.category(), category -> new ArrayList<>()).add(report);
