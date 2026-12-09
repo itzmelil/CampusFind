@@ -35,6 +35,12 @@ echo Compiling CampusFind...
 javac -encoding UTF-8 -cp "lib/*" -d "build\desktop" "src\main\java\campusfind\CampusFind.java" "src\main\java\campusfind\LocalDatabase.java" "src\main\java\campusfind\CampusFindDesktop.java"
 if errorlevel 1 goto failed
 
+if /I "%~1"=="--prepare" (
+  echo CampusFind is ready to run.
+  popd
+  exit /b 0
+)
+
 echo Launching CampusFind...
 java -cp "build\desktop;lib/*" campusfind.CampusFindDesktop
 if errorlevel 1 goto failed
